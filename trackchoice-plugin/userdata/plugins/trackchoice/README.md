@@ -36,12 +36,16 @@ with AT 10–60 s → phrase with any AT < 1:15 → random tracks without the ph
 
 The 3 cards are picked one after another:
 
-1. **Which tracks are in the running:** the best tier that still has tracks. The card prefers an
-   environment that isn't in the vote yet: first from that tier, then one tier down (never from phrase to
-   random); only when neither has a new environment does an environment repeat.
-2. **Environment first, then a track:** every environment in the running has the same chance however many
-   tracks it has, except Stadium, which is 3× less likely (`trackchoice.stadiumBias` = 3). With all 7
-   environments that is about 1 card in 19. Then a track of that environment is drawn.
+1. **Three different environments:** each card comes from the best tier that has an environment not
+   in the vote yet, going down through all tiers (phrase tiers first, then random tracks). Only when no
+   tier has a new environment (e.g. TMNF-X: Stadium only) does an environment repeat, from the best tier.
+   When the phrase tracks cover fewer than 3 environments, more phrase pages and then random samples are
+   fetched, so a third environment is available.
+2. **Environment first, then a track:** an environment's chance grows with the tracks it has in the
+   running: its weight is (sum of its track weights) ^ `trackchoice.envPoolWeight` (default 0.5, the
+   square root; 0 = every environment equal, 1 = every track equal). Stadium is a further 3× less likely
+   (`trackchoice.stadiumBias` = 3). Then a track of that environment is drawn. Example, "ccp" on TMUF-X:
+   the only Desert track gets ~9 % of first cards (15.8 % with 0), each of the 10 Snow tracks ~2.7 % (1.6 %).
 3. **At most one Stadium card per vote**, unless nothing but Stadium is left (e.g. a Nations server).
 4. **Recently not chosen:** tracks that were offered in a vote but lost get weight 0.25 for the next vote,
    recovering linearly to normal over 4 votes (`trackchoice.loserPenalty`, `trackchoice.loserRecovery`).
@@ -90,7 +94,7 @@ random samples.
 
 `trackchoice.voteSeconds` (15), `revealSeconds` (5), `showDelay` (2), `maxAuthorTime` (75, exclusive),
 `preferredMin/Max` (15/45), `relaxedMin/Max` (10/60), `searchPages` (5 × 100 phrase results),
-`randomPages` (3 random samples, only when the phrase runs dry), `stadiumBias` (3), `loserPenalty` (0.25), `loserRecovery` (4),
+`randomPages` (3 random samples, only when the phrase runs dry), `stadiumBias` (3), `envPoolWeight` (0.5), `loserPenalty` (0.25), `loserRecovery` (4),
 `imageSource` (`thumbnail` = in-game track thumbnail, or `screenshot` =
 TMX screenshot; each falls back to the other), `imagePort` (8077), `imageUrl` (empty = auto), `flowControl` (true).
 

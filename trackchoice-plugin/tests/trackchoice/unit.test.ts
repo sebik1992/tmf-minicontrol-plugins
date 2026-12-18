@@ -64,28 +64,49 @@ test("a vote: phrase tracks first, only hard-valid tracks, three different envir
     }
 });
 
-test("fill order: new environment in the tier, then one tier down, then a repeat; Stadium last", () => {
+test("three different environments: the best tier with a new environment, down through all tiers; a repeat only as last resort", () => {
     const bayStad = [
         track(1, "old bay a", 6, 30000),
         track(2, "old bay b", 6, 31000),
         track(3, "old bay c", 6, 32000),
         track(4, "old stad a", 7, 30000),
         track(5, "old stad b", 7, 31000),
-        track(6, "random island", 4, 30000),
     ];
+    const randomIsland = track(6, "random island", 4, 30000);
     const relaxedCoast = track(7, "old coast relaxed", 5, 55000);
+    const longCoast = track(8, "old coast long", 5, 70000);
     for (let seed = 1; seed <= 40; seed++) {
-        // a Coast track one tier down (AT 10–60 s) beats a second Bay
-        const a = pickVote([...bayStad, relaxedCoast], "old", DEFAULT_CRITERIA, noEx(), seeded(seed));
+        // a Coast track one tier down (AT 10–60 s) beats a second Bay and the random Island
+        const a = pickVote([...bayStad, randomIsland, relaxedCoast], "old", DEFAULT_CRITERIA, noEx(), seeded(seed));
         assert.deepEqual(new Set(envsOf(a)), new Set([5, 6, 7]));
         assert.equal(a.find((p) => p.track.id === 7)!.tier, 1);
-        // without it: Bay twice, never a second Stadium, never the random Island (no phrase)
-        const b = pickVote(bayStad, "old", DEFAULT_CRITERIA, noEx(), seeded(seed));
-        assert.deepEqual(envsOf(b).sort(), [6, 6, 7]);
+        // two tiers down (1:10 Coast) still beats a second Bay, and comes before the random Island
+        const far = pickVote([...bayStad, randomIsland, longCoast], "old", DEFAULT_CRITERIA, noEx(), seeded(seed));
+        assert.deepEqual(envsOf(far).sort(), [5, 6, 7]);
+        assert.equal(far.find((p) => p.track.id === 8)!.tier, 2);
+        // no phrase track in a third environment: a random track (no phrase) beats a second Bay
+        const b = pickVote([...bayStad, randomIsland], "old", DEFAULT_CRITERIA, noEx(), seeded(seed));
+        assert.deepEqual(envsOf(b).sort(), [4, 6, 7]);
+        assert.equal(b.find((p) => p.track.id === 6)!.tier, 3);
+        // no third environment anywhere: Bay twice, never a second Stadium
+        const c = pickVote(bayStad, "old", DEFAULT_CRITERIA, noEx(), seeded(seed));
+        assert.deepEqual(envsOf(c).sort(), [6, 6, 7]);
     }
-    // variety never reaches more than one tier down: a 1:10 Coast track (any-AT tier) loses to a second Bay
-    const far = pickVote([...bayStad, track(8, "old coast long", 5, 70000)], "old", DEFAULT_CRITERIA, noEx(), seeded(3));
-    assert.deepEqual(envsOf(far).sort(), [6, 6, 7]);
+});
+
+test("three different environments: 5 T1 Snow + 1 T1 Bay -> Snow, Bay and a T2 track from another environment", () => {
+    const pool = [
+        ...Array.from({ length: 5 }, (_, i) => track(100 + i, `old snow ${i}`, 1, 30000)),
+        track(600, "old bay", 6, 30000),
+        track(200, "old desert", 2, 55000), // T2 (AT 10–60 s)
+        track(400, "old island", 4, 12000), // T2
+    ];
+    for (let seed = 1; seed <= 40; seed++) {
+        const v = pickVote(pool, "old", DEFAULT_CRITERIA, noEx(), seeded(seed));
+        assert.equal(new Set(envsOf(v)).size, 3, `seed ${seed}`);
+        assert.ok(envsOf(v).includes(1) && envsOf(v).includes(6), `seed ${seed}`);
+        assert.deepEqual(v.map((p) => p.tier).sort(), [0, 0, 1]);
+    }
 });
 
 test("at most one Stadium per vote, unless only Stadium is left", () => {
@@ -103,17 +124,65 @@ test("at most one Stadium per vote, unless only Stadium is left", () => {
     assert.equal(pickVote(nations, "old", { ...DEFAULT_CRITERIA, allowedEnvs: [7] }, noEx(), seeded(1)).length, 3, "Nations server");
 });
 
-test("environment first: Stadium 3x less likely than each other environment, however many tracks it has", () => {
+test("envPool 0: Stadium 3x less likely than each other environment, however many tracks it has", () => {
+    const flat = { ...DEFAULT_WEIGHTS, envPool: 0 };
     const many = [...Array.from({ length: 9 }, (_, i) => track(10 + i, `old s${i}`, 7, 30000)), track(2, "old c", 5, 30000)];
     // (1/3) / (1/3 + 1) = 0.25 – the 9 Stadium tracks don't count more than 1
-    const p = firstPickShare(many, (t) => t.environment === 7);
+    const p = firstPickShare(many, (t) => t.environment === 7, 6000, flat);
     assert.ok(Math.abs(p - 0.25) < 0.02, `p=${p}`);
-    const p1 = firstPickShare(many, (t) => t.environment === 7, 6000, { ...DEFAULT_WEIGHTS, stadium: 1 });
+    const p1 = firstPickShare(many, (t) => t.environment === 7, 6000, { ...flat, stadium: 1 });
     assert.ok(Math.abs(p1 - 0.5) < 0.02, `no bias: p1=${p1}`);
     // all 7 environments: (1/3) / (6 + 1/3) ≈ 5 %
     const all = [1, 2, 3, 4, 5, 6, 7].flatMap((e) => Array.from({ length: e === 7 ? 30 : 2 }, (_, i) => track(e * 100 + i, `old ${e}/${i}`, e, 30000)));
-    const p7 = firstPickShare(all, (t) => t.environment === 7);
+    const p7 = firstPickShare(all, (t) => t.environment === 7, 6000, flat);
     assert.ok(Math.abs(p7 - 1 / 19) < 0.015, `p7=${p7}`);
+});
+
+/** the "ccp" tier-1 pool from TMUF-X (Dec 2026): Snow 10, Stadium 8, Bay 4, Coast 4, Rally 2, Desert 1, Island 1 */
+const ccpPool = () =>
+    Object.entries({ 1: 10, 7: 8, 6: 4, 5: 4, 3: 2, 2: 1, 4: 1 }).flatMap(([env, n]) =>
+        Array.from({ length: n }, (_, i) => track(Number(env) * 100 + i, `ccp ${env}/${i}`, Number(env), 30000)),
+    );
+function firstPickShareP(tracks: any[], pred: (t: any) => boolean, w: any, runs = 20000) {
+    const rng = seeded(7);
+    let hits = 0;
+    for (let i = 0; i < runs; i++) if (pred(pickVote(tracks, "ccp", DEFAULT_CRITERIA, noEx(), rng, 1, w)[0].track)) hits++;
+    return hits / runs;
+}
+
+test("envPool: environment weight grows with its tracks (sqrt by default, plain sum = every track equal)", () => {
+    const pool = ccpPool();
+    const desert = (t: any) => t.id === 200; // the only Desert track
+    const snow0 = (t: any) => t.id === 100; // one of 10 Snow tracks
+    // old behaviour: the lone Desert track gets 1 / (6 + 1/3) ≈ 15.8 %
+    assert.ok(Math.abs(firstPickShareP(pool, desert, { ...DEFAULT_WEIGHTS, envPool: 0 }) - 0.158) < 0.01);
+    // sqrt: 1 / (√10 + √8/3 + 2 + 2 + √2 + 1 + 1) ≈ 8.7 %, a Snow track ≈ 2.7 %
+    assert.ok(Math.abs(firstPickShareP(pool, desert, DEFAULT_WEIGHTS) - 0.087) < 0.008);
+    assert.ok(Math.abs(firstPickShareP(pool, snow0, DEFAULT_WEIGHTS) - 0.0275) < 0.005);
+    // plain sum: every non-Stadium track 1 / (22 + 8/3) ≈ 4.1 %
+    const sum = { ...DEFAULT_WEIGHTS, envPool: 1 };
+    assert.ok(Math.abs(firstPickShareP(pool, desert, sum) - 0.041) < 0.006);
+    assert.ok(Math.abs(firstPickShareP(pool, snow0, sum) - 0.041) < 0.006);
+});
+
+test("envPool: a lone track that just lost also lowers its environment's chance", () => {
+    const pool = ccpPool();
+    const pen = new LoserPenalty(0.25, 4);
+    pen.recordVote(["tmuf:200"]); // the lone Desert track lost
+    const w = { ...DEFAULT_WEIGHTS, trackFactor: (t: any) => pen.factor(`tmuf:${t.id}`) };
+    // sqrt: Desert weight √0.25 = 0.5 instead of 1 -> ≈ 4.5 %
+    const p = firstPickShareP(pool, (t) => t.id === 200, w);
+    assert.ok(Math.abs(p - 0.5 / (Math.sqrt(10) + Math.sqrt(8) / 3 + 4 + Math.sqrt(2) + 0.5 + 1)) < 0.006, `p=${p}`);
+});
+
+test("envPool: a vote still has three cards from three environments", () => {
+    for (const envPool of [0, 0.5, 1]) {
+        for (let seed = 1; seed <= 30; seed++) {
+            const v = pickVote(ccpPool(), "ccp", DEFAULT_CRITERIA, noEx(), seeded(seed), 3, { ...DEFAULT_WEIGHTS, envPool });
+            assert.equal(v.length, 3);
+            assert.equal(new Set(envsOf(v)).size, 3);
+        }
+    }
 });
 
 test("recently non-selected tracks: penalty right after losing, wears off vote by vote", () => {

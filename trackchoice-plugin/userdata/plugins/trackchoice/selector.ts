@@ -111,9 +111,16 @@ export interface Weights {
     stadium: number;
     /** per-track factor, e.g. the recent-loser penalty; 1 = neutral */
     trackFactor?: (t: TmxTrack) => number;
+    /**
+     * How much an environment's share grows with its tracks: its weight is (sum of its track
+     * weights) ^ envPool. 0 = every environment equal however many tracks it has, 0.5 = square
+     * root (default), 1 = every track equally likely.
+     */
+    envPool?: number;
 }
 
-export const DEFAULT_WEIGHTS: Weights = { stadium: 1 / 3 };
+export const DEFAULT_ENV_POOL = 0.5;
+export const DEFAULT_WEIGHTS: Weights = { stadium: 1 / 3, envPool: DEFAULT_ENV_POOL };
 
 /** Index picked with probability proportional to its weight (uniform if all weights are 0). */
 export function weightedIndex(weights: number[], rng: Rng): number {
@@ -128,25 +135,23 @@ export function weightedIndex(weights: number[], rng: Rng): number {
 }
 
 /**
- * Environment first, then a track: every environment present has the same chance (Stadium 1/3 of it),
- * however many tracks it has; inside the environment each track has the same chance, except recent losers.
+ * Environment first, then a track. An environment's weight comes from its own tracks:
+ * (sum of their weights) ^ envPool, times 1/stadiumBias for Stadium. A track's weight is 1, except
+ * recent losers, so a penalised track that is alone in its environment also lowers that environment.
+ * Inside the environment each track is picked by its own weight.
  */
 export function drawEnvThenTrack(options: TmxTrack[], rng: Rng, w: Weights): TmxTrack {
+    const trackWeight = (t: TmxTrack) => Math.max(0, w.trackFactor ? w.trackFactor(t) : 1);
+    const exponent = Math.max(0, w.envPool ?? DEFAULT_ENV_POOL);
     const envs = [...new Set(options.map((t) => t.environment))];
-    const env =
-        envs[
-            weightedIndex(
-                envs.map((e) => (e === STADIUM_ID ? w.stadium : 1)),
-                rng,
-            )
-        ];
+    const envWeights = envs.map((e) => {
+        const sum = options.filter((t) => t.environment === e).reduce((a, t) => a + trackWeight(t), 0);
+        const base = exponent === 0 ? 1 : sum ** exponent;
+        return (e === STADIUM_ID ? w.stadium : 1) * base;
+    });
+    const env = envs[weightedIndex(envWeights, rng)];
     const inEnv = options.filter((t) => t.environment === env);
-    return inEnv[
-        weightedIndex(
-            inEnv.map((t) => Math.max(0, w.trackFactor ? w.trackFactor(t) : 1)),
-            rng,
-        )
-    ];
+    return inEnv[weightedIndex(inEnv.map(trackWeight), rng)];
 }
 
 export interface CardPick {
@@ -158,11 +163,9 @@ export interface CardPick {
  * Picks the next card of a vote, given the cards already chosen.
  *
  *  - At most one Stadium card per vote (unless nothing but Stadium is left).
- *  - T = the best tier that still has a track.
- *  - The card comes from the first of these that is not empty:
- *      1. tier T, an environment not yet in the vote
- *      2. one tier down (never from phrase to random), an environment not yet in the vote
- *      3. tier T, any environment (a repeat)
+ *  - Three different environments whenever the pool has them: the card comes from the best tier that
+ *    has an environment not yet in the vote, going down through all tiers, phrase tiers before random
+ *    ones. Only when no tier has a new environment does it repeat one, from the best tier.
  *  - Inside that set: environment first, then a track (see drawEnvThenTrack).
  *
  * `pool` holds eligible tracks (see eligibleTracks) that are not in the vote yet.
@@ -185,14 +188,11 @@ export function pickNext(
     const used = new Set(chosen.map((t) => t.environment));
     const inTier = (n: number) => options.filter((_, i) => tiers[i] === n);
     const fresh = (list: TmxTrack[]) => list.filter((t) => !used.has(t.environment));
-    const below = best + 1 < TIERS.length && TIERS[best + 1].phrase === TIERS[best].phrase ? best + 1 : -1;
 
-    const steps: CardPick[][] = [
-        fresh(inTier(best)).map((track) => ({ track, tier: best })),
-        below >= 0 ? fresh(inTier(below)).map((track) => ({ track, tier: below })) : [],
-        inTier(best).map((track) => ({ track, tier: best })),
-    ];
-    const set = steps.find((s) => s.length > 0)!;
+    // a new environment from the best tier that has one; a repeat only when no tier has one
+    let set: CardPick[] = [];
+    for (let n = best; n < TIERS.length && set.length === 0; n++) set = fresh(inTier(n)).map((track) => ({ track, tier: n }));
+    if (set.length === 0) set = inTier(best).map((track) => ({ track, tier: best }));
     const track = drawEnvThenTrack(
         set.map((p) => p.track),
         rng,

@@ -4,7 +4,7 @@ import Plugin from "@core/plugins";
 import Manialink from "@core/ui/manialink";
 import { htmlEntities, sleep } from "@core/utils";
 import ImageProxy from "./imageproxy";
-import { type Criteria, type Exclusions, LoserPenalty, eligibleTracks, matchesPhrase, pickNext, trackKey } from "./selector";
+import { type Criteria, DEFAULT_ENV_POOL, type Exclusions, LoserPenalty, eligibleTracks, matchesPhrase, pickNext, trackKey } from "./selector";
 import TmxApi, { type ImageKind, SITES, STADIUM_ID, VANILLA_IDS, parseSite, randomDateWindow, type SiteKey, type TmxTrack } from "./tmx";
 import { type BuildOptions, type CardInput, buildPanelData, buildTimerData } from "./ui";
 import VoteSession from "./vote";
@@ -288,6 +288,12 @@ export default class TrackChoice extends Plugin {
             3,
             null,
             "TrackChoice: the Stadium environment is this many times less likely than each other environment (1 = no bias)",
+        );
+        tmc.settings.register(
+            "trackchoice.envPoolWeight",
+            DEFAULT_ENV_POOL,
+            null,
+            "TrackChoice: how much an environment's chance grows with its number of tracks (0 = all environments equal, 0.5 = square root, 1 = every track equally likely)",
         );
         tmc.settings.register(
             "trackchoice.loserPenalty",
@@ -917,7 +923,9 @@ export default class TrackChoice extends Plugin {
         const stadiumBias = Math.max(1, Number(tmc.settings.get("trackchoice.stadiumBias")) || 1);
         this.loserPenalty.initial = Number(tmc.settings.get("trackchoice.loserPenalty"));
         this.loserPenalty.recoveryVotes = Math.max(0, Number(tmc.settings.get("trackchoice.loserRecovery")) || 0);
-        const weights = { stadium: 1 / stadiumBias, trackFactor: (t: TmxTrack) => this.loserPenalty.factor(trackKey(t)) };
+        const envPoolSetting = Number(tmc.settings.get("trackchoice.envPoolWeight"));
+        const envPool = Number.isFinite(envPoolSetting) ? Math.max(0, envPoolSetting) : DEFAULT_ENV_POOL;
+        const weights = { stadium: 1 / stadiumBias, envPool, trackFactor: (t: TmxTrack) => this.loserPenalty.factor(trackKey(t)) };
 
         // card by card: each pick knows the cards already chosen (environments, Stadium); a track that
         // fails its download check is dropped and the card is picked again
@@ -959,16 +967,21 @@ export default class TrackChoice extends Plugin {
     /**
      * Tracks to pick from, with as few TMX queries as possible:
      *  - phrase search: `searchPages` pages once per phrase, kept for the session; the next pages only
-     *    when fewer than 3 unplayed phrase tracks are left,
+     *    when the unplayed phrase tracks can't fill a vote (fewer than 3, or fewer than 3 environments),
      *  - random samples (`randomPages` random upload-date windows): only when the phrase can't fill a
-     *    vote, or no phrase was given.
+     *    vote that way, or no phrase was given.
      */
     async gatherTracks(crit: Criteria, token: number): Promise<TmxTrack[]> {
         const api = this.api;
         const phrase = this.phrase;
         const base = { count: 100, maxAuthorTime: crit.maxAuthorTime, environments: crit.allowedEnvs };
         const ex = this.exclusions();
-        const usable = (list: TmxTrack[]) => eligibleTracks(list, crit, ex).filter((t) => matchesPhrase(t.name, phrase)).length;
+        // a vote needs 3 tracks from 3 environments (only Stadium exists on TMNF-X / TMN-X)
+        const envTarget = this.site === "tmnf" || this.site === "tmn" ? 1 : Math.min(3, crit.allowedEnvs.length);
+        const enough = (list: TmxTrack[]) => {
+            const usable = eligibleTracks(list, crit, ex).filter((t) => matchesPhrase(t.name, phrase));
+            return usable.length >= 3 && new Set(usable.map((t) => t.environment)).size >= envTarget;
+        };
 
         // 1) phrase search (TMX matches whole words only, so results are re-checked as substrings here)
         let phraseTracks: TmxTrack[] = [];
@@ -976,7 +989,7 @@ export default class TrackChoice extends Plugin {
             const key = `${this.site}|${phrase.toLowerCase()}`;
             if (!this.pool || this.pool.key !== key) this.pool = { key, tracks: [], after: undefined, more: true };
             const pool = this.pool;
-            if (pool.more && usable(pool.tracks) < 3) {
+            if (pool.more && !enough(pool.tracks)) {
                 const pages = Math.max(1, Number(tmc.settings.get("trackchoice.searchPages")) || 1);
                 for (let i = 0; i < pages && pool.more; i++) {
                     if (token !== this.prepareToken) return [];
@@ -987,7 +1000,7 @@ export default class TrackChoice extends Plugin {
                 }
             }
             phraseTracks = pool.tracks;
-            if (usable(phraseTracks) >= 3) return phraseTracks;
+            if (enough(phraseTracks)) return phraseTracks;
         }
         if (token !== this.prepareToken) return [];
 

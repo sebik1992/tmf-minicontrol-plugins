@@ -14,7 +14,7 @@ node --import tsx --test --test-concurrency=1 tests/trackchoice/*.test.ts
   AddChallenge/ChooseNextChallenge → cleanup → short and zero podium → fallback → preview → stop.
   Every rendered manialink is written to `tests/trackchoice/out/` so you can inspect it.
 
-Expected: `# pass 36`, `# fail 0` (about 25 s, because the flow test uses real timers).
+Expected: `# pass 40`, `# fail 0` (about 25 s, because the flow test uses real timers).
 
 ## 2. On a real TmForever server
 
