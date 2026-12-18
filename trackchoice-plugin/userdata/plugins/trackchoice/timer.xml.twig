@@ -1,0 +1,10 @@
+<manialink id="{{ id }}" version="3">
+<frame pos="{{ data.L.x }} {{ data.L.y }}" z-index="2">
+    <quad pos="0 {{ data.L.stripTop }}" z-index="0" size="{{ data.L.w }} {{ data.L.stripH }}" bgcolor="{{ colors.window_bg }}e"/>
+    <quad pos="{{ data.L.pad }} {{ data.L.barY }}" z-index="1" size="{{ data.L.barW }} {{ data.L.barH }}" bgcolor="000a"/>
+    {% if data.fillW > 0 %}
+    <quad pos="{{ data.L.pad }} {{ data.L.barY }}" z-index="2" size="{{ data.fillW }} {{ data.L.barH }}" bgcolor="{% if data.urgent %}f40{% else %}{{ colors.highlight }}{% endif %}"/>
+    {% endif %}
+    <label pos="{{ data.L.w / 2 }} {{ data.L.barY - data.L.barH / 2 }}" z-index="3" size="{{ data.L.barW }} 3" text="$o$fff{{ data.text }}" textsize="1" halign="center" valign="center"/>
+</frame>
+</manialink>

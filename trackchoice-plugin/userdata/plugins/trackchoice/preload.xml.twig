@@ -1,0 +1,7 @@
+<manialink id="{{ id }}" version="3">
+<frame pos="-159.5 89.5" z-index="0">
+    {% for url in data.urls %}
+    <quad pos="{{ loop.index0 * 0.6 }} 0" z-index="0" size="0.5 0.5" image="{{ url }}"/>
+    {% endfor %}
+</frame>
+</manialink>

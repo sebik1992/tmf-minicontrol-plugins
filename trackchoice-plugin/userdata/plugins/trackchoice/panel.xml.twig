@@ -1,0 +1,57 @@
+<manialink id="{{ id }}" version="3">
+<frame pos="{{ data.L.x }} {{ data.L.y }}" z-index="2">
+    <quad pos="0 0" z-index="1" size="{{ data.L.w }} {{ data.L.headerH }}" bgcolor="{{ colors.title_bg }}f"/>
+    <quad pos="0 -{{ data.L.headerH - 0.4 }}" z-index="2" size="{{ data.L.w }} 0.4" bgcolor="{{ colors.highlight }}"/>
+    <label pos="{{ data.L.pad }} -4" z-index="3" size="120 6" text="$o${{ colors.title_fg }}{{ data.title }}" textsize="3" valign="center"/>
+    <label pos="{{ data.L.w - data.L.pad }} -4" z-index="3" size="90 6" text="${{ colors.title_fg }}{{ data.subtitle }}" textsize="1" halign="right" valign="center"/>
+    <quad pos="{{ (data.refresh|default(0)) % 2 * 0.1 }} 0" z-index="0" size="0.1 0.1" bgcolor="0000"/>
+    <quad pos="0 {{ data.L.bodyTop }}" z-index="0" size="{{ data.L.w }} {{ data.L.h + data.L.bodyTop }}" bgcolor="{{ colors.window_bg }}e"/>
+    {% for card in data.cards %}
+    <frame pos="{{ card.x }} {{ data.L.cardTop }}" z-index="1">
+        {% if card.winner %}
+        <quad pos="-0.8 0.8" z-index="0" size="{{ data.L.cardW + 1.6 }} {{ data.L.cardH + 1.6 }}" bgcolor="{{ colors.highlight }}"/>
+        {% elseif card.mine and not data.revealed %}
+        <quad pos="-0.8 0.8" z-index="0" size="{{ data.L.cardW + 1.6 }} {{ data.L.cardH + 1.6 }}" bgcolor="{{ colors.success }}"/>
+        {% endif %}
+        <quad pos="0 0" z-index="1" size="{{ data.L.cardW }} {{ data.L.cardH }}" bgcolor="{{ colors.window_bg_dark }}f"/>
+        {% if card.image %}
+        <quad pos="{{ card.imgX }} -3" z-index="3" size="{{ card.imgW }} {{ data.L.imgH }}" image="{{ card.image }}"/>
+        {% endif %}
+        {# environment backdrop is always drawn, exactly under the image (same size and position) so nothing
+           shows around it; it is visible when there is no image or the client fails to load it #}
+        <quad pos="{{ card.imgX }} -3" z-index="2" size="{{ card.imgW }} {{ data.L.imgH }}" bgcolor="{{ card.tint }}"/>
+        <label pos="{{ card.cx }} -25.5" z-index="2" size="{{ card.imgW - 4 }} 6" text="$o${{ card.tintText }}{{ card.env }}" textsize="{{ card.imgW < data.L.imgW ? 2 : 3 }}" halign="center" valign="center"/>
+        {% if data.live %}
+        <quad pos="{{ data.L.cardW - 3 }} -3" z-index="4" size="24 5.5" bgcolor="000d" halign="right"/>
+        <label pos="{{ data.L.cardW - 4.5 }} -5.75" z-index="5" size="22 5" text="$o{% if card.votes > 0 %}$fff{% else %}$888{% endif %}{{ card.votesLabel }}" textsize="1" halign="right" valign="center"/>
+        {% endif %}
+        <label pos="3 -51.5" z-index="3" size="60 5" text="$o$fff{{ card.name }}" textsize="2" valign="center"/>
+        <label pos="3 -56" z-index="3" size="31 4" text="$aaaby $fff{{ card.author }}" textsize="1" valign="center"/>
+        {% if card.difficulty %}
+        <label pos="{{ data.L.cardW - 3 }} -56" z-index="3" size="29 4" text="$o{{ card.difficulty }}" textsize="1" halign="right" valign="center"/>
+        {% endif %}
+        <label pos="3 -60" z-index="3" size="32 4" text="$aaa{{ card.env }}" textsize="1" valign="center"/>
+        <label pos="{{ data.L.cardW - 3 }} -60" z-index="3" size="28 4" text="$aaaAT $fff{{ card.at }}" textsize="1" halign="right" valign="center"/>
+        {% if card.tags %}
+        <label pos="3 -63.6" z-index="3" size="60 3" text="$n$777{{ card.tags }}" textsize="1" scale="0.85" valign="center"/>
+        {% endif %}
+        {% if data.revealed %}
+        <label pos="{{ card.cx }} {{ data.L.buttonY }}" z-index="3" size="60 7" text="$o{% if card.winner %}${{ colors.highlight }}{% else %}$fff{% endif %}{{ card.votesLabel }}" textsize="3" halign="center" valign="center"/>
+        {% if card.mine %}
+        <label pos="{{ card.cx }} -74.7" z-index="3" size="60 2.6" text="$aaayour vote" textsize="1" halign="center" valign="center"/>
+        {% endif %}
+        {% if card.winner %}
+        <quad pos="{{ card.cx }} -45" z-index="4" size="34 5" bgcolor="{{ colors.highlight }}" halign="center" valign="center"/>
+        <label pos="{{ card.cx }} -45" z-index="5" size="34 5" text="$o$fffNEXT TRACK" textsize="2" halign="center" valign="center"/>
+        {% endif %}
+        {% elseif card.mine %}
+        <quad pos="{{ card.cx }} {{ data.L.buttonY }}" z-index="3" size="40 7" bgcolor="{{ colors.success }}" halign="center" valign="center"/>
+        <label pos="{{ card.cx }} {{ data.L.buttonY }}" z-index="4" size="40 7" text="$o$fffYOUR VOTE" textsize="2" halign="center" valign="center"/>
+        {% else %}
+        <quad pos="{{ card.cx }} {{ data.L.buttonY }}" z-index="3" size="40 7" bgcolor="{{ colors.button_bg }}" halign="center" valign="center" action="{{ card.action }}"/>
+        <label pos="{{ card.cx }} {{ data.L.buttonY }}" z-index="4" size="40 7" text="$o$fffVOTE" textsize="2" halign="center" valign="center" focusareacolor1="{{ colors.button_bg }}" focusareacolor2="{{ colors.button_bg_hover }}" action="{{ card.action }}"/>
+        {% endif %}
+    </frame>
+    {% endfor %}
+</frame>
+</manialink>
